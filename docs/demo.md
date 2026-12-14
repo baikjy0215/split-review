@@ -1,24 +1,52 @@
 # Running and reviewing the demo
 
-Use Node.js 24 or later and npm. Run `npm ci` to install the locked dependencies and `npm run dev` to start the loopback development server. Open its printed URL. `npm test` runs the matching and acceptance checks against the bundled model. `npm run build` type-checks the app and produces a standalone static site in `dist/`; `npm run preview` serves that build locally.
+Use Node.js 24 and npm. Install the locked dependencies with `npm ci`. Run `npm run dev` for the browser demo or `npm run dev:api` for the shared local review. Open the address printed by Vite.
 
 ## Walkthrough
 
 1. Open **Matching services**. Compare the invoice phrases against the two order lines. Accept the split and check both open balances. Reload the tab to see the recorded decision.
 2. Open **Different service**. The invoice total is the same, but priority support has no matching order line. Use **Edit invoice** to change that phrase to “data import” and compare again.
 3. Open **Used balance**. A prior invoice used $300 for migration, leaving $900. The $2,000 invoice exceeds the combined open balances by $300. Edit the total to $1,700 and choose **Compare changes**. Accept the $800 setup and $900 migration split to close both lines.
-4. Open **Inspect matching evidence** to see the category, cosine similarity and margin for scored phrases. Wording such as “data import tax” shows the reason the check stopped before scoring. Use **Reset case** to restore that example independently.
+4. Open **Inspect matching evidence** to see the closest example, runner-up, cosine similarity and margin for scored phrases. Wording such as “data import tax” shows the reason the check stopped before scoring. Use **Reset case** to restore that example independently.
 
 ![Used balance shows a $300 migration shortfall and a disabled acceptance button.](assets/used-balance.png)
 
 ## What actually runs
 
-React and TypeScript render three independent synthetic cases. The browser saves compared edits and accepted decisions in the tab’s session storage. If the browser blocks storage, the app keeps changes in memory while the page is open and explains the reload limit. An accepted case displays zero on both order lines because the decision rule requires the bill to consume both open balances in full. Vendor, currency and the two order lines are fixed. The demo assumes a shared service period.
+React and TypeScript render three independent synthetic cases. In the static demo, the browser saves compared edits and accepted decisions in the tab’s session storage. If the browser blocks storage, the app keeps changes in memory while the page is open and explains the reload limit. An accepted case displays zero on both order lines because the decision rule requires the bill to consume both open balances in full. Vendor, currency and the two order lines are fixed. The demo assumes a shared service period.
 
 The browser downloads the bundled vocabulary, scales and quantized embeddings from the same origin. A greedy WordPiece tokenizer and normalized mean pooling produce a phrase vector. A candidate must clear both a cosine similarity threshold and a margin over the runner-up. For the two payable services, a final check holds phrases with words outside the reviewed vocabulary for that line. For example, “account setup guide” scores close to setup, but “guide” changes what the supplier may have delivered. The evidence panel shows the score and the word to check. These thresholds still need calibration on vendor data.
 
 Weights are adapted from [potion-base-2M at the pinned revision](https://huggingface.co/minishlab/potion-base-2M/tree/389b9f64be5aa4ae7a6bc6fe95ef20ce485ae5da). The complete 64-dimensional embedding table uses symmetric int8 quantization per token with little-endian float32 scales. The upstream [license](../public/model/LICENSE.txt) accompanies the files.
 
-## Hosting boundary
+## Try two reviewers
 
-The production build can be served as static assets with no model key or external inference endpoint. Future static hosting can use `dist/` as its build output. The Architecture view describes the proposed Python API, durable matching worker and transactional acceptance flow. A multi-user release would require authoritative server-side balances and access control. [Architecture and model comparison](architecture.md)
+1. Run `npm run dev:api` and open [Used balance](http://127.0.0.1:5180/?invoice=INV-2086#workspace). Select **Reset case**, then open the same URL in a second tab.
+2. In the first tab, compare a corrected total of $1,700.
+3. In the second tab, try comparing $1,600. The server declines the stale edit and returns the current $1,700 draft. Review the updated split before accepting.
+4. Reload either tab to see the recorded result. Reset restores the example and preserves the earlier events in SQLite.
+
+The database lives at `~/.split-review/reviews.sqlite`. Use synthetic inputs only. The local server binds to the loopback address and has no user accounts.
+
+## Inspect the API
+
+Read `GET /api/reviews/INV-2086` to get the latest revision. On a new database this starts at 0. The following shell example simulates a correction followed by acceptance on that initial revision.
+
+```sh
+url=http://127.0.0.1:5180/api/reviews/INV-2086
+curl "$url"
+curl "$url" -H 'Content-Type: application/json' -H 'Idempotency-Key: compare-1' \
+  -d '{"revision":0,"command":{"type":"compare","bill":{"phrases":["Setup","Data import"],"cents":170000}}}'
+curl "$url" -H 'Content-Type: application/json' -H 'Idempotency-Key: accept-1' \
+  -d '{"revision":1,"command":{"type":"accept"}}'
+```
+
+Repeat the last request verbatim to retrieve the original result. Try the same revision with a new key to see a conflict. Use fresh keys and the current revision for new operations. A reset command takes the form `{"type":"reset"}`.
+
+## Checks
+
+- `npm test` runs the policy, matcher, phrase comparison and HTTP transaction tests using disposable databases.
+- `npm run build` type-checks the browser, local API and browser tests, then builds the static demo. `npm run preview` serves it locally.
+- After building, run `npx playwright install chromium` and `npm run test:browser` for the desktop and phone flows. CI runs these checks before publishing the static build.
+
+[Architecture and model comparison](architecture.md)

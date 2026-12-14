@@ -1,10 +1,14 @@
 import { order, type Invoice } from '../fixtures/invoices.ts';
 import type { Classifier } from './model.ts';
 
-export interface Draft { phrases: [string, string]; cents: number; accepted: boolean }
+export type Bill = { phrases: [string, string]; cents: number };
+export type Draft = Bill & { accepted: boolean; recordedAt?: string };
+export type Review = ReturnType<typeof compare>;
+
 export function initialDraft(invoice: Invoice): Draft {
-  return { phrases: [...invoice.phrases], cents: 200000, accepted: false };
+  return { phrases: [...invoice.phrases], cents: invoice.cents, accepted: false };
 }
+
 export function parseCents(value: string): number | null {
   const amount = value.trim();
   if (!/^\$?(?:\d{1,6}|\d{1,3},\d{3})(?:\.\d{1,2})?$/.test(amount)) return null;
@@ -12,41 +16,66 @@ export function parseCents(value: string): number | null {
   const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
   return cents > 0 ? cents : null;
 }
-export function compare(invoice: Invoice, draft: Draft, classify: Classifier) {
+
+export function isBill(data: unknown): data is Bill {
+  if (!data || typeof data !== 'object') return false;
+  const { phrases, cents } = data as Partial<Bill>;
+  return Array.isArray(phrases) && phrases.length === 2 &&
+    phrases.every(text => typeof text === 'string' && text.trim().length > 0 && text.length <= 70) &&
+    typeof cents === 'number' && Number.isSafeInteger(cents) && cents > 0 && cents <= 99999999;
+}
+
+export function compare(invoice: Invoice, draft: Bill, classify: Classifier) {
   const judgments = draft.phrases.map(classify);
   const rows = order.lines.map((line, index) => {
-    const matches = judgments.flatMap((j, i) => j.label === line.label ? [i] : []);
-    return { ...line, available: invoice.balances[index], evidence: matches.length === 1 ? draft.phrases[matches[0]] : null };
+    const matches = judgments.flatMap((item, i) => item.label === line.label ? [i] : []);
+    const phraseIndex = matches.length === 1 ? matches[0] : null;
+    const available = invoice.balances[index];
+    return {
+      ...line, available, phraseIndex, billed: line.cents - available,
+      evidence: phraseIndex === null ? null : draft.phrases[phraseIndex],
+    };
   });
-  const issues: string[] = [];
+
+  const issues = new Set<string>();
   judgments.forEach((judgment, index) => {
     const phrase = '“' + draft.phrases[index] + '”';
     if (judgment.label === 'unclear') {
-      issues.push(phrase + ' - ' + (judgment.reason ?? 'The model could not identify a clear service match.'));
+      issues.add(phrase + ' needs review. ' + (judgment.reason ?? 'Confirm which service the supplier billed.'));
     } else if (!order.lines.some(line => line.label === judgment.label)) {
-      issues.push('Check the buyer’s authorization for ' + phrase + '.');
+      issues.add('The order covers account setup and data migration. Ask the buyer where they authorized ' + phrase + '.');
     }
   });
-  if (!issues.length && rows.some(row => !row.evidence)) issues.push('Both phrases point to the same service. Confirm what was billed for the other order line.');
+  if (!issues.size && rows.some(row => !row.evidence)) {
+    issues.add('Both phrases describe the same service. Confirm what the supplier billed for the other line.');
+  }
+
+  const previouslyBilled = rows.filter(row => row.billed > 0);
   const availableCents = rows.reduce((total, row) => total + row.available, 0);
-  const previouslyBilled = rows.filter(row => row.cents > row.available);
   const shortfallCents = Math.max(0, draft.cents - availableCents);
-  if (draft.cents < availableCents) issues.push('This invoice covers only part of the open balance. Confirm how much was billed for each service.');
-  return { rows, judgments, issues: [...new Set(issues)], availableCents, previouslyBilled, shortfallCents,
-    eligible: issues.length === 0 && draft.cents === availableCents };
+  const partialCents = Math.max(0, availableCents - draft.cents);
+  const validBalances = rows.every(row => Number.isSafeInteger(row.available) &&
+    row.available > 0 && row.available <= row.cents);
+  if (!validBalances) issues.add('Check the open balance on each purchase order line.');
+
+  // A smaller bill has multiple possible splits. Only the exact total uniquely
+  // determines both allocations under this two-line, fixed-price policy.
+  const eligible = isBill(draft) && !issues.size && draft.cents === availableCents;
+  return { rows, previouslyBilled, judgments, issues: [...issues], availableCents, shortfallCents, partialCents, eligible };
 }
+
 export function accept(invoice: Invoice, draft: Draft, classify: Classifier): Draft {
   if (draft.accepted || !compare(invoice, draft, classify).eligible) return draft;
-  return { ...draft, accepted: true };
+  return { ...draft, accepted: true, recordedAt: new Date().toISOString() };
 }
+
 export function restore(invoice: Invoice, data: unknown, classify: Classifier): Draft {
-  if (!data || typeof data !== 'object') return initialDraft(invoice);
-  const d = data as Partial<Draft>;
-  if (!Array.isArray(d.phrases) || d.phrases.length !== 2 ||
-      !d.phrases.every(s => typeof s === 'string' && s.trim().length > 0 && s.length <= 70) ||
-      typeof d.cents !== 'number' || !Number.isSafeInteger(d.cents) || d.cents <= 0 || d.cents > 99999999) {
-    return initialDraft(invoice);
-  }
-  const draft = { phrases: d.phrases, cents: d.cents, accepted: false };
-  return d.accepted === true ? accept(invoice, draft, classify) : draft;
+  if (!isBill(data)) return initialDraft(invoice);
+  const saved = data as Draft;
+  const draft: Draft = { phrases: saved.phrases, cents: saved.cents, accepted: false };
+  if (saved.accepted !== true || !compare(invoice, draft, classify).eligible) return draft;
+  const timestamp = saved.recordedAt;
+  const recordedAt = typeof timestamp === 'string' && Number.isFinite(Date.parse(timestamp))
+    ? timestamp : undefined;
+  return { ...draft, accepted: true, recordedAt };
 }

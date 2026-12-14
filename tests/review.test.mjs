@@ -94,3 +94,22 @@ test('restores accepted state only after rechecking the underlying evidence', ()
   assert.equal(restore(scope,{...initialDraft(scope),accepted:true},classify).accepted,false);
   assert.deepEqual(restore(match,{phrases:[2,null],cents:-1},classify),initialDraft(match));
 });
+
+test('each order line points to its own phrase after reordering', () => {
+  const draft = { ...initialDraft(match), phrases: ['Data import', 'Setup'] };
+  const review = compare(match, draft, classify);
+  assert.equal(review.eligible, true);
+  assert.deepEqual(review.rows.map(row => row.phraseIndex), [1, 0]);
+  assert.equal(review.judgments[1].example, 'setup');
+  assert.notEqual(review.judgments[1].runnerUp, 'setup');
+  const duplicate = compare(match, { ...draft, phrases: ['Setup', 'Account setup'] }, classify);
+  assert.equal(duplicate.eligible, false);
+  assert.deepEqual(duplicate.rows.map(row => row.phraseIndex), [null, null]);
+});
+
+test('holds invalid order balances even when the invoice matches their sum', () => {
+  for (const balances of [[0, 120000], [-1, 120000], [80001, 90000], [80000, 120001], [1.5, 188.5]]) {
+    const invoice = { ...match, balances, cents: balances[0] + balances[1] };
+    assert.equal(compare(invoice, initialDraft(invoice), classify).eligible, false);
+  }
+});

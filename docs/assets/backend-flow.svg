@@ -1,35 +1,58 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="460" height="530" viewBox="0 0 460 530" role="img" aria-labelledby="title desc">
-  <title id="title">Proposed backend for a reviewed split</title>
-  <desc id="desc">A Python API snapshots the bill and order. A Temporal worker evaluates the phrases and balances. Postgres stores a versioned proposal. The reviewer submits an acceptance request. The bill service rechecks the locked records and writes the allocations and audit entry in one transaction.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 790 442" width="790" height="442" role="img" aria-labelledby="title desc">
+  <title id="title">From invoice to recorded split</title>
+  <desc id="desc">The review workspace matches phrases and checks cents. On GitHub Pages the result stays in the tab. The optional local API checks a request key and revision, then writes one event and both allocations in a single SQLite transaction. A stale edit returns the latest revision.</desc>
   <defs>
-    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1l6 3-6 3" fill="none" stroke="#506052" stroke-width="1.5"/></marker>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path fill="#56615b" d="M0 0l8 4-8 4z"/>
+    </marker>
     <style>
-      text { font-family: Arial, sans-serif; fill: #26332e }
-      .label { font-family: monospace; font-size: 13px; letter-spacing: 1px }
-      .node { fill: white; stroke: #aab5a9 }
-      .name { font-size: 19px; font-weight: 600 }
-      .note { font-size: 16px; fill: #4d5951 }
-      .wire { stroke: #506052; stroke-width: 1.5; marker-end: url(#arrow) }
+      text { font-family: 'Segoe UI',Arial,sans-serif; font-size: 14px; fill: #46504a }
+      .title { font-size: 17px; font-weight: 600; fill: #19251d }
+      .label { font-size: 12px; letter-spacing: 1.35px; font-weight: 600; fill: #425448 }
+      .line { stroke: #56615b; stroke-width: 1.65; fill: none; marker-end: url(#arrow) }
+      .box { fill: white; stroke: #c9d1c8 }
     </style>
   </defs>
-  <rect x="1" y="1" width="458" height="528" rx="7" fill="#f7f7f2" stroke="#d7d8cf"/>
-  <text x="22" y="30" class="label">GENERATE A PROPOSAL</text>
-  <rect class="node" x="22" y="44" width="416" height="54" rx="3"/>
-  <text class="name" x="38" y="67">Python API</text><text class="note" x="38" y="88">Capture the bill and order revisions</text>
-  <path class="wire" d="M230 98v16"/>
-  <rect class="node" x="22" y="117" width="416" height="56" rx="3"/>
-  <text class="name" x="38" y="141">Temporal worker</text><text class="note" x="38" y="162">Match service phrases and check open balances</text>
-  <path class="wire" d="M230 173v16"/>
-  <rect class="node" x="22" y="192" width="416" height="56" rx="3"/>
-  <text class="name" x="38" y="216">Postgres</text><text class="note" x="38" y="237">Store the proposal revision and evidence</text>
-  <path class="wire" d="M230 248v45"/>
-  <text x="22" y="280" class="label">ACCEPT A SPLIT</text>
-  <rect class="node" x="22" y="296" width="416" height="56" rx="3"/>
-  <text class="name" x="38" y="320">Reviewer</text><text class="note" x="38" y="341">Submit the revision and an idempotency key</text>
-  <path class="wire" d="M230 352v16"/>
-  <rect class="node" x="22" y="371" width="416" height="56" rx="3"/>
-  <text class="name" x="38" y="395">Bill service</text><text class="note" x="38" y="416">Lock records and recheck current balances</text>
-  <path class="wire" d="M230 427v16"/>
-  <rect x="22" y="446" width="416" height="62" rx="3" fill="#f5f8d6" stroke="#b6bf58"/>
-  <text class="name" x="38" y="472">Postgres transaction</text><text class="note" x="38" y="494">Commit allocations, balances and audit entry</text>
+  <rect x=".5" y=".5" width="789" height="441" rx="14" fill="#f6f7f4" stroke="#dce1da"/>
+  <text class="label" x="26" y="32">REVIEW WORKSPACE</text>
+  <rect x="26" y="50" width="201" height="97" rx="9" class="box"/>
+  <text x="43" y="79" class="title">Invoice + order</text>
+  <text x="43" y="105">Two service phrases</text>
+  <text x="43" y="126">Bill and open balances</text>
+  <path class="line" d="M227 98H263"/>
+  <rect x="266" y="50" width="221" height="97" rx="9" class="box"/>
+  <text x="283" y="79" class="title">Match and check</text>
+  <text x="283" y="105">Model2Vec + wording rules</text>
+  <text x="283" y="126">TypeScript balance checks</text>
+  <path class="line" d="M487 98H523"/>
+  <rect x="526" y="50" width="238" height="97" rx="9" fill="#202923"/>
+  <circle cx="548" cy="74" r="5" fill="#e1f426"/>
+  <text x="561" y="79" class="title" style="fill:white">Reviewer</text>
+  <text x="544" y="105" style="fill:#e1e6df">Inspect evidence and edit</text>
+  <text x="544" y="126" style="fill:#e1e6df">Accept an eligible split</text>
+  <path class="line" d="M645 147V182"/>
+  <path fill="none" stroke="#56615b" stroke-width="1.65" d="M645 165H376V186"/>
+  <rect x="526" y="186" width="238" height="104" rx="9" fill="#f0edff" stroke="#c4bceb"/>
+  <text x="544" y="212" class="label" style="fill:#5646a2">GITHUB PAGES</text>
+  <text x="544" y="241" class="title">Session storage</text>
+  <text x="544" y="266">Recheck on reload</text>
+  <rect x="13" y="186" width="489" height="242" fill="#e6f4ee" stroke="#b5d6c7" rx="10"/>
+  <text x="30" y="212" class="label" style="fill:#196d5a">LOCAL API MODE</text>
+  <path class="line" d="M376 186V226"/>
+  <rect x="266" y="229" width="221" height="104" rx="9" class="box"/>
+  <text x="283" y="258" class="title">Node HTTP handler</text>
+  <text x="283" y="284">Key and revision check</text>
+  <text x="283" y="305">Recompute eligibility</text>
+  <path class="line" d="M266 281H231"/>
+  <rect x="29" y="229" width="199" height="104" rx="9" class="box"/>
+  <text x="45" y="258" class="title">SQLite transaction</text>
+  <text x="45" y="284">Append one event</text>
+  <text x="45" y="305">Write both allocations</text>
+  <path d="M30 350H485" stroke="#b5d6c7"/>
+  <text x="31" y="378" style="font-weight:600;fill:#185a48">Retry</text><text x="114" y="378">Return the saved response for the same key</text>
+  <text x="31" y="404" style="font-weight:600;fill:#185a48">Conflict</text><text x="114" y="404">Return HTTP 409 and the latest revision</text>
+  <text x="528" y="344" class="label">STORAGE CHOICE</text>
+  <text x="528" y="371">The public demo stays in one tab.</text>
+  <text x="528" y="393">Local API mode shares revisions</text>
+  <text x="528" y="415">across tabs on the same machine.</text>
 </svg>

@@ -3,7 +3,7 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "types": ["vite/client"],
+    "types": ["vite/client", "node"],
     "allowImportingTsExtensions": true,
     "lib": [
       "ES2022",
@@ -17,6 +17,10 @@
   },
   "include": [
     "app",
-    "fixtures"
+    "fixtures",
+    "server",
+    "vite.api.config.ts",
+    "playwright.config.ts",
+    "tests/browser"
   ]
 }
