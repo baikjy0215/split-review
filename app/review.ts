@@ -2,7 +2,9 @@ import { order, type Invoice } from '../fixtures/invoices.ts';
 import type { Classifier } from './model.ts';
 
 export type Bill = { phrases: [string, string]; cents: number };
-export type Draft = Bill & { accepted: boolean; recordedAt?: string };
+type ReviewInput = Bill & { documentId?: string };
+export type Draft = ReviewInput & { accepted: boolean; recordedAt?: string; record?: DecisionRecord };
+export type DecisionRecord = ReturnType<typeof decisionRecord>;
 export type Review = ReturnType<typeof compare>;
 
 export function initialDraft(invoice: Invoice): Draft {
@@ -25,14 +27,25 @@ export function isBill(data: unknown): data is Bill {
     typeof cents === 'number' && Number.isSafeInteger(cents) && cents > 0 && cents <= 99999999;
 }
 
-export function compare(invoice: Invoice, draft: Bill, classify: Classifier) {
+export function matchesBill(bill: Bill, source: Pick<Invoice, 'phrases' | 'cents'>) {
+  return bill.cents === source.cents && bill.phrases.every((text, i) => text === source.phrases[i]);
+}
+
+export function compare(invoice: Invoice, draft: ReviewInput, classify: Classifier) {
+  const document = invoice.attachment;
+  const source = document && document.id === draft.documentId && matchesBill(draft, document)
+    ? document : undefined;
+  const breakdown = source?.kind === 'breakdown' ? source : undefined;
   const judgments = draft.phrases.map(classify);
-  const rows = order.lines.map((line, index) => {
+  const matchesByLine = order.lines.map((line, index) => {
     const matches = judgments.flatMap((item, i) => item.label === line.label ? [i] : []);
     const phraseIndex = matches.length === 1 ? matches[0] : null;
     const available = invoice.balances[index];
+    // The supplier lists amounts in billed phrase order, which can differ
+    // from order-line position. No unique match means no payable amount.
+    const amount = breakdown && phraseIndex !== null ? breakdown.amountsByPhrase[phraseIndex] : available;
     return {
-      ...line, available, phraseIndex, billed: line.cents - available,
+      ...line, available, phraseIndex, amount, billed: line.cents - available,
       evidence: phraseIndex === null ? null : draft.phrases[phraseIndex],
     };
   });
@@ -46,36 +59,86 @@ export function compare(invoice: Invoice, draft: Bill, classify: Classifier) {
       issues.add('The order covers account setup and data migration. Ask the buyer where they authorized ' + phrase + '.');
     }
   });
-  if (!issues.size && rows.some(row => !row.evidence)) {
+  if (!issues.size && matchesByLine.some(row => !row.evidence)) {
     issues.add('Both phrases describe the same service. Confirm what the supplier billed for the other line.');
   }
 
-  const previouslyBilled = rows.filter(row => row.billed > 0);
-  const availableCents = rows.reduce((total, row) => total + row.available, 0);
+  const availableCents = matchesByLine.reduce((total, row) => total + row.available, 0);
   const shortfallCents = Math.max(0, draft.cents - availableCents);
   const partialCents = Math.max(0, availableCents - draft.cents);
-  const validBalances = rows.every(row => Number.isSafeInteger(row.available) &&
+  const validBalances = matchesByLine.every(row => Number.isSafeInteger(row.available) &&
     row.available > 0 && row.available <= row.cents);
   if (!validBalances) issues.add('Check the open balance on each purchase order line.');
 
-  // A smaller bill has multiple possible splits. Only the exact total uniquely
-  // determines both allocations under this two-line, fixed-price policy.
-  const eligible = isBill(draft) && !issues.size && draft.cents === availableCents;
-  return { rows, previouslyBilled, judgments, issues: [...issues], availableCents, shortfallCents, partialCents, eligible };
+  if (draft.documentId !== undefined && !source) {
+    issues.add('The supplier document does not match this invoice. Check the source again.');
+  }
+  if (breakdown) {
+    if (!matchesBill(draft, invoice) || breakdown.amountsByPhrase.reduce((a, b) => a + b, 0) !== draft.cents) {
+      issues.add('The breakdown must cover the original invoice exactly.');
+    }
+    for (const row of matchesByLine) {
+      if (!Number.isSafeInteger(row.amount) || row.amount <= 0 || row.amount > row.available) {
+        issues.add('Check the supplier amount against the open balance for ' + row.name.toLowerCase() + '.');
+      }
+    }
+  }
+
+  // Without itemization only a full draw determines both amounts uniquely.
+  const eligible = isBill(draft) && !issues.size && (breakdown !== undefined || draft.cents === availableCents);
+  const rows = matchesByLine.map(({ amount, ...row }) => ({
+    ...row,
+    allocated: eligible ? amount : 0,
+    remaining: eligible ? row.available - amount : row.available,
+  }));
+  const previouslyBilled = rows.filter(row => row.billed > 0);
+  return { rows, previouslyBilled, judgments, issues: [...issues], source, availableCents, shortfallCents, partialCents, eligible };
+}
+
+function decisionRecord(invoice: Invoice, draft: Draft, review: Review, recordedAt?: string) {
+  const source = review.source?.kind ?? (matchesBill(draft, invoice) ? 'original' : 'manual-edit');
+  return {
+    version: 1,
+    synthetic: true,
+    invoiceId: invoice.id,
+    orderId: order.id,
+    supplier: order.vendor,
+    recordedAt: recordedAt ?? null,
+    currency: order.currency,
+    source,
+    documentId: review.source?.id ?? null,
+    basis: source === 'breakdown' ? 'supplier-amounts' : 'full-open-balances',
+    invoiceCents: draft.cents,
+    lines: review.rows.map(row => ({
+      lineId: row.id, service: row.name, phrase: row.evidence!,
+      openBeforeCents: row.available, appliedCents: row.allocated, openAfterCents: row.remaining,
+    })),
+  } as const;
+}
+
+function recordEligible(invoice: Invoice, draft: Draft, classify: Classifier, recordedAt?: string): Draft {
+  const review = compare(invoice, draft, classify);
+  if (!review.eligible) return draft;
+  return { ...draft, accepted: true, recordedAt, record: decisionRecord(invoice, draft, review, recordedAt) };
 }
 
 export function accept(invoice: Invoice, draft: Draft, classify: Classifier): Draft {
-  if (draft.accepted || !compare(invoice, draft, classify).eligible) return draft;
-  return { ...draft, accepted: true, recordedAt: new Date().toISOString() };
+  return draft.accepted ? draft : recordEligible(invoice, draft, classify, new Date().toISOString());
 }
 
 export function restore(invoice: Invoice, data: unknown, classify: Classifier): Draft {
   if (!isBill(data)) return initialDraft(invoice);
   const saved = data as Draft;
   const draft: Draft = { phrases: saved.phrases, cents: saved.cents, accepted: false };
-  if (saved.accepted !== true || !compare(invoice, draft, classify).eligible) return draft;
+  if (saved.documentId !== undefined) {
+    const document = invoice.attachment;
+    if (!document || document.id !== saved.documentId || !matchesBill(draft, document)) return initialDraft(invoice);
+    draft.documentId = document.id;
+  }
+  if (saved.accepted !== true) return draft;
   const timestamp = saved.recordedAt;
   const recordedAt = typeof timestamp === 'string' && Number.isFinite(Date.parse(timestamp))
     ? timestamp : undefined;
-  return { ...draft, accepted: true, recordedAt };
+  // Rebuild from validated input, including for tabs saved before records existed.
+  return recordEligible(invoice, draft, classify, recordedAt);
 }

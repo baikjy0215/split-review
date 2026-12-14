@@ -1,6 +1,6 @@
-import { FileText, Pencil, ReceiptText } from 'lucide-react';
+import { FileText, Paperclip, Pencil, ReceiptText } from 'lucide-react';
 import { order, type Invoice } from '../fixtures/invoices';
-import type { Draft, Review } from './review';
+import { matchesBill, type Draft, type Review } from './review';
 import { usd } from './money';
 
 interface Props {
@@ -8,6 +8,7 @@ interface Props {
   draft: Draft;
   review: Review;
   onEdit: () => void;
+  onInspect: () => void;
   busy: boolean;
 }
 
@@ -17,7 +18,7 @@ function VendorMark() {
   </svg>;
 }
 
-export default function Sources({ invoice, draft, review, onEdit, busy }: Props) {
+export default function Sources({ invoice, draft, review, onEdit, onInspect, busy }: Props) {
   const colors = draft.phrases.map((_, i) => review.rows.find(row => row.phraseIndex === i)?.label ?? 'missing');
 
   return <div className="sources">
@@ -38,6 +39,11 @@ export default function Sources({ invoice, draft, review, onEdit, busy }: Props)
             <span>Bill to <b>{order.buyer}</b></span>
             <span>PO reference <b>{order.id}</b></span>
           </div>
+          {!review.source && !matchesBill(draft, invoice) && <div className="edit-label">Manually edited invoice</div>}
+          {review.source && <button className="document-link" onClick={onInspect} disabled={busy}>
+            <Paperclip size={14} aria-hidden="true" />
+            {review.source.kind === 'correction' ? 'Supplier correction' : 'Supplier breakdown'} · {review.source.id}
+          </button>}
           <div className="charge">
             <span>Description</span><span>Amount</span>
             <div>
@@ -62,8 +68,8 @@ export default function Sources({ invoice, draft, review, onEdit, busy }: Props)
           {review.rows.map(row => <tr key={row.id}>
             <th scope="row"><span className={'swatch ' + row.label} />{row.name}</th>
             <td>{usd(row.cents)}</td>
-            <td>{usd(draft.accepted ? row.cents : row.billed)}</td>
-            <td><strong>{usd(draft.accepted ? 0 : row.available)}</strong></td>
+            <td>{usd(row.billed + (draft.accepted ? row.allocated : 0))}</td>
+            <td><strong>{usd(draft.accepted ? row.remaining : row.available)}</strong></td>
           </tr>)}
         </tbody>
       </table>

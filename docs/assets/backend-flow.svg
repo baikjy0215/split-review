@@ -17,8 +17,8 @@
   <text class="label" x="26" y="32">REVIEW WORKSPACE</text>
   <rect x="26" y="50" width="201" height="97" rx="9" class="box"/>
   <text x="43" y="79" class="title">Invoice + order</text>
-  <text x="43" y="105">Two service phrases</text>
-  <text x="43" y="126">Bill and open balances</text>
+  <text x="43" y="105">Invoice and attachment</text>
+  <text x="43" y="126">Open line balances</text>
   <path class="line" d="M227 98H263"/>
   <rect x="266" y="50" width="221" height="97" rx="9" class="box"/>
   <text x="283" y="79" class="title">Match and check</text>
@@ -28,7 +28,7 @@
   <rect x="526" y="50" width="238" height="97" rx="9" fill="#202923"/>
   <circle cx="548" cy="74" r="5" fill="#e1f426"/>
   <text x="561" y="79" class="title" style="fill:white">Reviewer</text>
-  <text x="544" y="105" style="fill:#e1e6df">Inspect evidence and edit</text>
+  <text x="544" y="105" style="fill:#e1e6df">Compare supplier evidence</text>
   <text x="544" y="126" style="fill:#e1e6df">Accept an eligible split</text>
   <path class="line" d="M645 147V182"/>
   <path fill="none" stroke="#56615b" stroke-width="1.65" d="M645 165H376V186"/>
@@ -42,11 +42,11 @@
   <rect x="266" y="229" width="221" height="104" rx="9" class="box"/>
   <text x="283" y="258" class="title">Node HTTP handler</text>
   <text x="283" y="284">Key and revision check</text>
-  <text x="283" y="305">Recompute eligibility</text>
+  <text x="283" y="305">Resolve source and check</text>
   <path class="line" d="M266 281H231"/>
   <rect x="29" y="229" width="199" height="104" rx="9" class="box"/>
   <text x="45" y="258" class="title">SQLite transaction</text>
-  <text x="45" y="284">Append one event</text>
+  <text x="45" y="284">Save event and record</text>
   <text x="45" y="305">Write both allocations</text>
   <path d="M30 350H485" stroke="#b5d6c7"/>
   <text x="31" y="378" style="font-weight:600;fill:#185a48">Retry</text><text x="114" y="378">Return the saved response for the same key</text>

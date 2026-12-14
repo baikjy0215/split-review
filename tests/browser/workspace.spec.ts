@@ -53,6 +53,7 @@ test('a same-price service substitution blocks acceptance and cancel preserves t
   await page.getByLabel('Second billed service').fill('Data import');
   await page.getByRole('button', { name: 'Compare changes' }).click();
   await expect(accept).toBeEnabled();
+  await expect(page.getByText('Manually edited invoice')).toBeVisible();
   await page.getByRole('link', { name: 'Product brief' }).click();
   await expect(page.locator('article h1')).toHaveText('Product brief');
   await page.getByRole('link', { name: 'Architecture', exact: true }).first().click();
@@ -88,4 +89,49 @@ test('an unavailable model prevents acceptance without blocking the documentatio
   await page.getByRole('link', { name: 'Workspace' }).click();
   await page.getByRole('button', { name: 'Reload' }).click();
   await expect(page.getByRole('button', { name: 'Accept split' })).toBeEnabled();
+});
+
+test('a correction requires comparison, then a separate acceptance', async ({ page }) => {
+  await page.goto('./?invoice=INV-2086#workspace');
+  const open = page.getByRole('button', { name: 'Review supplier correction' });
+  const accept = page.getByRole('button', { name: 'Accept split' });
+  await open.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('$1,700')).toBeVisible();
+  await expect(dialog.getByText('$2,000')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(open).toBeFocused();
+  await expect(accept).toBeDisabled();
+  await open.click();
+  await page.getByRole('button', { name: 'Compare correction' }).click();
+  await expect(accept).toBeEnabled();
+  await expect(page.getByText(/Supplier correction · INV-2086-R1/)).toBeVisible();
+  await accept.click();
+  await page.getByRole('button', { name: 'View record' }).click();
+  await expect(dialog.getByText(/Supplier correction INV-2086-R1/)).toBeVisible();
+  await expect(dialog.getByRole('row', { name: /Total/ }).getByRole('cell')).toHaveText(['$1,700', '$1,700', '$0']);
+});
+
+test('a partial invoice leaves the unused amount open on each line after reload', async ({ page }) => {
+  await page.goto('./?invoice=INV-2087#workspace');
+  const accept = page.getByRole('button', { name: 'Accept split' });
+  await expect(accept).toBeDisabled();
+  await page.getByRole('button', { name: 'Review supplier breakdown' }).click();
+  await expect(page.getByRole('row', { name: /Data import/ })).toContainText('$900');
+  await page.getByRole('button', { name: 'Compare breakdown' }).click();
+  await expect(page.getByText('$100 left')).toBeVisible();
+  await expect(page.getByText('$300 left')).toBeVisible();
+  await accept.click();
+  await page.reload();
+
+  const order = page.getByRole('table', { name: 'Purchase order' });
+  await expect(order.getByRole('row', { name: /Account setup/ }).getByRole('cell')).toHaveText(['$800', '$700', '$100']);
+  await expect(order.getByRole('row', { name: /Data migration/ }).getByRole('cell')).toHaveText(['$1,200', '$900', '$300']);
+  await page.getByRole('button', { name: 'View record' }).click();
+  const totals = page.getByRole('dialog').getByRole('row', { name: /Total/ });
+  await expect(totals.getByRole('cell')).toHaveText(['$2,000', '$1,600', '$400']);
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Reset case' }).click();
+  await expect(accept).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Review supplier breakdown' })).toBeVisible();
 });

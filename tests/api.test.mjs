@@ -104,3 +104,34 @@ test('rejects malformed, oversized and cross-origin requests without advancing t
   assert.equal((await post(match, 'a', 0, accept, { Origin: 'https://other.example' })).status, 403);
   assert.equal((await get(match)).body.revision, 0);
 });
+
+test('only the linked supplier document can supply partial amounts, even on replay', async t => {
+  const { post, get, db, reopen } = await workspace(t);
+  const id = 'INV-2087';
+  const apply = { type: 'apply-document', documentId: 'INV-2087-A' };
+  const forged = {
+    cents: 160000, phrases: ['Data import', 'Setup'], documentId: apply.documentId,
+    amountsByPhrase: [80000, 80000], accepted: true,
+  };
+  const manual = await post(id, 'manual', 0, { type: 'compare', bill: forged });
+  assert.equal(manual.body.draft.documentId, undefined);
+  assert.equal((await post(id, 'forged', 1, { ...accept, ...forged })).status, 409);
+  assert.equal((await post(id, 'wrong', 1, { ...apply, documentId: 'INV-2085-R1' })).status, 409);
+  assert.equal((await post(id, 'invalid', 1, { type: 'apply-document' })).status, 400);
+
+  const documented = await post(id, 'doc', 1, { ...apply, amountsByPhrase: forged.amountsByPhrase });
+  assert.equal(documented.body.draft.accepted, false);
+  assert.equal(documented.body.draft.documentId, apply.documentId);
+  assert.equal((await post(id, 'stale', 1, accept)).status, 409);
+  const recorded = await post(id, 'save', 2, accept);
+  assert.equal(recorded.body.draft.record.documentId, apply.documentId);
+  assert.equal(recorded.body.draft.record.basis, 'supplier-amounts');
+  assert.deepEqual(recorded.body.draft.record.lines.map(row => row.openAfterCents), [10000, 30000]);
+  assert.deepEqual(await post(id, 'save', 2, accept), recorded);
+  assert.deepEqual(db.prepare('SELECT cents FROM allocations ORDER BY line').all().map(row => row.cents), [70000, 90000]);
+  reopen();
+  assert.deepEqual(await get(id), recorded);
+  const cleared = await post(id, 'reset', 3, reset);
+  assert.equal(cleared.body.draft.record, undefined);
+  assert.equal(cleared.body.draft.documentId, undefined);
+});

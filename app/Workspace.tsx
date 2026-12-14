@@ -1,16 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowDown, CircleCheck, Database, HardDrive, History, ScanText, ShieldQuestion } from 'lucide-react';
+import { ArrowDown, CircleCheck, Database, HardDrive, History, ListChecks, ScanText, ShieldQuestion } from 'lucide-react';
 import { cases, type Invoice } from '../fixtures/invoices';
 import { type Command, type Snapshot } from './commands';
 import { loadClassifier, type Classifier } from './model';
 import { inMemory, load, save, shared } from './persistence';
-import { compare } from './review';
+import { compare, matchesBill } from './review';
 import Decision, { decisionTitle } from './Decision';
 import InvoiceEditor from './InvoiceEditor';
 import Sources from './Sources';
+import SupplierDialog from './SupplierDialog';
+import RecordDialog from './RecordDialog';
 
 let model: Promise<Classifier> | undefined;
-const caseIcons = [CircleCheck, ShieldQuestion, History];
+const caseIcons = [CircleCheck, ShieldQuestion, History, ListChecks];
 
 function selectedCase() {
   const id = new URLSearchParams(location.search).get('invoice');
@@ -19,7 +21,7 @@ function selectedCase() {
 
 function ReviewCase({ invoice }: { invoice: Invoice }) {
   const [session, setSession] = useState<{ classify: Classifier; current: Snapshot }>();
-  const [editing, setEditing] = useState(false);
+  const [dialog, showDialog] = useState<'edit' | 'document' | 'record' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
@@ -49,7 +51,7 @@ function ReviewCase({ invoice }: { invoice: Invoice }) {
     setError('');
     try {
       const { snapshot, conflict } = await save(invoice, session.current, command, session.classify);
-      setEditing(false);
+      showDialog(null);
       setError(conflict ?? '');
       focusResult.current = true;
       setSession({ classify: session.classify, current: snapshot });
@@ -65,8 +67,18 @@ function ReviewCase({ invoice }: { invoice: Invoice }) {
   </div>;
   const { draft } = session.current;
   const review = compare(invoice, draft, session.classify);
+  const attachment = !draft.accepted && !draft.documentId && matchesBill(draft, invoice)
+    ? invoice.attachment : undefined;
+  function inspect() {
+    setError('');
+    showDialog('document');
+  }
+  function close() {
+    showDialog(null);
+  }
+
   return <>
-    {!editing && error && <p className="notice" role="alert">{error}</p>}
+    {!dialog && error && <p className="notice" role="alert">{error}</p>}
     <button className="jump" onClick={() => {
       heading.current?.focus({ preventScroll: true });
       heading.current?.scrollIntoView({ block: 'start' });
@@ -75,15 +87,20 @@ function ReviewCase({ invoice }: { invoice: Invoice }) {
       <span>See details <ArrowDown size={14} aria-hidden="true" /></span>
     </button>
     <div className="desk" aria-busy={busy}>
-      <Sources invoice={invoice} draft={draft} review={review} busy={busy} onEdit={() => {
+      <Sources invoice={invoice} draft={draft} review={review} busy={busy} onInspect={inspect} onEdit={() => {
         setError('');
-        setEditing(true);
+        showDialog('edit');
       }} />
       <Decision draft={draft} review={review} heading={heading} busy={busy}
+        attachment={attachment} onInspect={inspect} onRecord={() => showDialog('record')}
         onAccept={() => run({ type: 'accept' })} onReset={() => run({ type: 'reset' })} />
     </div>
-    {editing && <InvoiceEditor bill={draft} error={error} busy={busy}
-      onSave={bill => run({ type: 'compare', bill })} onClose={() => setEditing(false)} />}
+    {dialog === 'edit' && <InvoiceEditor bill={draft} error={error} busy={busy}
+      onSave={bill => run({ type: 'compare', bill })} onClose={close} />}
+    {dialog === 'document' && invoice.attachment && <SupplierDialog invoice={invoice}
+      document={invoice.attachment} busy={busy} error={error} onClose={close}
+      onApply={attachment ? () => run({ type: 'apply-document', documentId: attachment.id }) : undefined} />}
+    {dialog === 'record' && draft.record && <RecordDialog record={draft.record} onClose={close} />}
     {inMemory(invoice) && <p role="status" className="notice">Tab storage is unavailable. Changes last until you reload the page.</p>}
   </>;
 }

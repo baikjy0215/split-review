@@ -11,9 +11,10 @@ export default defineConfig({
   plugins: [{
     name: 'local-review-api',
     configureServer(server) {
+      const testing = server.config.mode === 'test';
       const folder = join(homedir(), '.split-review');
-      mkdirSync(folder, { recursive: true });
-      const store = createStore(join(folder, 'reviews.sqlite'));
+      if (!testing) mkdirSync(folder, { recursive: true });
+      const store = createStore(testing ? ':memory:' : join(folder, 'reviews.sqlite'));
       const handle = reviewApi(store);
       server.httpServer?.once('close', store.close);
       server.middlewares.use((req, res, next) => {

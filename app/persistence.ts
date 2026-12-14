@@ -16,7 +16,12 @@ export async function load(invoice: Invoice, classify: Classifier): Promise<Snap
   if (shared) {
     const response = await fetch(url(invoice), { signal: AbortSignal.timeout(6000) });
     if (!response.ok) throw new Error('Review unavailable.');
-    return response.json();
+    const snapshot: Snapshot = await response.json();
+    // Older local databases have timestamped decisions without a line record.
+    if (snapshot.draft.accepted && !snapshot.draft.record) {
+      snapshot.draft = restore(invoice, snapshot.draft, classify);
+    }
+    return snapshot;
   }
   const cached = memory.get(invoice.id);
   if (cached) return cached;
