@@ -1,7 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import type { Invoice } from '../fixtures/invoices.ts';
 import type { Classifier } from '../app/model.ts';
-import { compare } from '../app/review.ts';
 import {
   initialSnapshot, ReviewConflict, transition, type Command, type Snapshot,
 } from '../app/commands.ts';
@@ -59,9 +58,10 @@ export function openStore(path: string, classify: Classifier) {
       const next = transition(invoice, current, command, classify);
       append.run(invoice.id, next.revision, key, request, JSON.stringify(next));
       if (next.draft.accepted) {
-        const review = compare(invoice, next.draft, classify);
-        for (const row of review.rows) {
-          allocate.run(invoice.id, next.revision, row.id, row.available, row.evidence);
+        // Write exactly the amounts returned to the reviewer, including partial draws.
+        if (!next.draft.record) throw new Error('Missing allocation record.');
+        for (const line of next.draft.record.lines) {
+          allocate.run(invoice.id, next.revision, line.lineId, line.appliedCents, line.phrase);
         }
       }
       db.exec('COMMIT');

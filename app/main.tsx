@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { ArrowUpRight, BookOpen, PanelsTopLeft, Workflow } from 'lucide-react';
 import Workspace from './Workspace';
 import './style.css';
+import './records.css';
 
 const Documents = lazy(() => import('./Documents'));
 const pages = [
