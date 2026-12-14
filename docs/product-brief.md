@@ -1,49 +1,50 @@
 # Product brief
 
-When a supplier bundles two services into one charge, can an accounts payable reviewer tell how much belongs on each order line?
+A supplier sends one $2,000 charge for two services. Should accounts payable split it across the order, or send it back for clarification?
 
-## The decision
+## The reviewer’s decision
 
-A buyer ordered $800 of account setup and $1,200 of data migration. The supplier sends one invoice line with two service descriptions and a total. The reviewer needs to establish what the buyer authorized, how much remains on each line and whether those balances determine a single split.
+The buyer approved $800 for account setup and $1,200 for data migration. The supplier calls the second service “Data import.” A reviewer has to connect those words to the right line and check what remains after earlier bills.
 
-Split Review puts the invoice wording beside each proposed allocation. The reviewer can accept the split, correct the invoice inputs and compare again, or investigate a hold.
+Split Review presents the billed phrase beside each proposed amount. A reviewer can inspect the evidence, compare a corrected invoice or accept a split. A hold says what is missing and who can resolve it.
 
-## Three cases on the same order
+## Three invoices, one order
 
 ### Matching services
 
-“Setup” and “Data import” cover both ordered services. The $2,000 invoice uses the full open balance. Accepting applies $800 to account setup and $1,200 to migration.
+“Setup” and “Data import” support different lines. Both lines are fully open. The only way to fit $2,000 without exceeding either limit is to allocate **$800 to setup and $1,200 to migration**.
 
 ### Different service
 
-“Setup” and “Priority support” also total $2,000. Support has no corresponding order line. The reviewer sees which phrase needs buyer authorization. Changing it to “data import” demonstrates how a corrected description affects the decision.
+The amount is still $2,000, but the second phrase is “Priority support.” The order contains no support line. The reviewer needs evidence of buyer authorization or a corrected invoice from the supplier. Matching the dollar total alone would miss this substitution.
 
 ### Used balance
 
-An earlier bill used $300 of the $1,200 migration line. That leaves $800 for setup and $900 for migration. The original $2,000 invoice shows a **$300 shortfall**. Correcting it to **$1,700** makes the $800 and $900 split eligible. At $1,600, the reviewer still needs a per-service breakdown because the total permits several splits.
+A previous bill used $300 of the migration line, leaving $900. Setup still has $800 available. That gives the $2,000 bill a **$300 shortfall**.
+
+A corrected $1,700 invoice fits exactly. At $1,600, both $800 + $800 and $700 + $900 would fit. The reviewer needs a breakdown before deciding.
 
 ## Acceptance criteria
 
-- Each billed phrase must support a different ordered service. A reviewer can inspect the scores and any wording that needs clarification. For example, “account setup guide” could refer to a document. That charge stays on hold even if the model scores it close to account setup.
-- The total must equal the sum of both open balances to the cent. In this narrow case, each line can then take its full remaining balance.
-- Only the reviewer can record the split. Acceptance closes both open balances for that case. Reloading the tab restores the decision. Resetting the case restores its starting balances.
+- Each service has its own supporting phrase. A duplicate, an unfamiliar qualifier or a weak match puts the bill on hold.
+- Both lines have positive open balances and together match the invoice to the cent.
+- Only an explicit acceptance closes the lines. The reviewer can reload a saved decision and reset the selected example independently.
+- In shared local reviews, a stale submission must show the latest revision. A retry must never record the same allocation twice.
 
-## Scope and assumptions
+## Scope
 
-The demo uses three independent synthetic examples, one vendor, one linked order and USD. The two service phrases are already separated. The demo assumes a common entity and period. Document extraction, verification of service delivery and bank or ledger posting are outside its scope. Editing represents a corrected synthetic invoice.
+The demo starts with two separated phrases, a linked fixed-price order, one vendor, one buying entity, one service period and USD. Each invoice is an independent synthetic example. Editing simulates receiving corrected information. The workflow assumes the underlying work was received. Document extraction, payment and ledger posting remain outside this demo.
 
-## What would earn a pilot?
+## Pilot design
 
-The demo uses Model2Vec because it runs in the browser and handled a phrase central to this workflow. It matched “data import” to migration, where the local decision model we tried, Bekko System One, returned “unclear.” Model2Vec still deferred 15 of 22 phrases with a known service in our small synthetic trial.
+Start with ten recent manual splits, including one sent back to a buyer. Ask two reviewers to reconstruct the decision independently. Separate time spent matching services from time spent waiting for missing authorization. Only the first part is likely to improve here.
 
-For a pilot, the question is whether a hosted model such as Jev could resolve more of those cases reliably. We would adopt it if the time saved on real reviews justifies the inference cost and added wait, within the agreed limit on incorrect suggestions.
-
-Start with ten recent manual splits, including one returned to the buyer. Ask two reviewers whether the invoice and order contained enough evidence to resolve each case. Record time spent reconstructing allocations separately from time spent obtaining missing authorization.
-
-| Evaluation | Decision criterion |
+| Stage | What would justify continuing |
 | --- | --- |
-| Offline comparison | Have two reviewers label whole splits independently. On held-out vendors, compare exact phrase matching, Model2Vec and a hosted candidate. At the agreed error limit, measure how many bundles each can resolve, the response time and the cost per correct suggestion. |
-| Quality gate | Agree on an acceptable error rate with the controls owner. As an illustration, zero wrong splits in 300 independent suggestions gives a one-sided 95% upper bound just under 1%. Repeated vendor templates weaken that estimate. |
-| Reviewer pilot | Compare assisted and manual review across comparable cases. A proposed target is a 25% reduction in median active time to a correct resolution, including corrections. |
+| Offline review | On held-out vendors, measure exact two-line allocations and incorrect suggestions. Compare literal matching, Model2Vec and a hosted decision model such as Jev at the same error limit. |
+| Shadow mode | Show no suggestions to reviewers yet. Check how often each model can propose the correct split, the latency and the cost per correct proposal. Include holds in the denominator for coverage. |
+| Reviewer trial | Compare similar cases with and without suggestions. A proposed target is 25% less median active time to a correct resolution, including corrections, with no increase in wrong allocations. |
 
-The demo exercises the workflow on synthetic records. Accuracy and time savings on vendor invoices remain open questions. [Architecture](architecture.md)
+Set the maximum error rate with the controls owner before the trial. For scale, zero errors in 300 independent suggestions gives a one-sided 95% upper bound just under 1%. Repeated vendor templates weaken that estimate.
+
+The local matcher identified 7 of 22 in-scope phrases in a small synthetic comparison. Those are phrase-level results. We have no estimate yet of accuracy or time savings on real invoices. See the [architecture and model comparison](architecture.md).

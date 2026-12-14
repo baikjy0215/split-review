@@ -1,50 +1,57 @@
 # Split Review
 
-[Open the live demo](https://baikjy0215.github.io/split-review/)
+[Open the demo](https://baikjy0215.github.io/split-review/) · [Product brief](docs/product-brief.md) · [Architecture](docs/architecture.md) · [API walkthrough](docs/demo.md#try-two-reviewers)
 
-Split Review helps an accounts payable reviewer allocate a bundled invoice to two fixed-price purchase order lines. The demo suggests a split when each service has distinct supporting wording and the invoice total exactly matches the combined open balances. The reviewer sees the evidence and decides whether to accept.
+A supplier bills $2,000 for “Setup and Data import.” The purchase order covers $800 of account setup and $1,200 of migration. What if a previous invoice already used $300?
 
-## Try the three invoices
+Split Review shows an accounts payable reviewer which phrases support each line, how much remains and whether the evidence determines a single split. The model matches wording. The application checks amounts in cents. A person accepts the split.
 
-Each case starts with a $2,000 invoice against an order for $800 of account setup and $1,200 of data migration. The cases are independent synthetic examples.
+[![Review a bundled invoice with highlighted phrases, open balances and two proposed allocations.](docs/assets/workspace.png)](https://baikjy0215.github.io/split-review/)
 
-| Workspace case | Initial decision | What to try |
+## Try the decision
+
+| Example | What changes | What to try |
 | --- | --- | --- |
-| Matching services | “Setup” and “Data import” support both lines. | Accept $800 for setup and $1,200 for migration. Both open balances reach $0. |
-| Different service | “Priority support” has no matching order line. | Edit the second phrase to “data import” and choose **Compare changes**. |
-| Used balance | A prior bill used $300 for migration. Only $900 remains on that line, so the invoice is $300 over the combined open balances. | Compare a corrected total of $1,700. The reviewer can accept $800 for setup and $900 for migration. |
+| [Matching services](https://baikjy0215.github.io/split-review/?invoice=INV-2084#workspace) | Both services match and both lines are open. | Inspect the evidence, then accept $800 and $1,200. Both lines close. |
+| [Different service](https://baikjy0215.github.io/split-review/?invoice=INV-2085#workspace) | “Priority support” replaces migration at the same price. | Look for the unmatched line. Simulate a corrected invoice by changing the second phrase to “Data import.” |
+| [Used balance](https://baikjy0215.github.io/split-review/?invoice=INV-2086#workspace) | An earlier $300 bill leaves $900 for migration. | Change the invoice to $1,700 and compare. The split is now $800 and $900. Try $1,600 to see why a breakdown is needed. |
 
-A smaller total can also require review. At $1,600 in Used balance, several allocations could fit. The reviewer needs the billed amount for each service.
+The three cases are independent synthetic examples. The public demo runs entirely in the browser. Compared edits and accepted decisions last for the tab session when storage is available. **Reset case** restores the selected example. No account, API key or payment connection is needed.
 
 ## Run locally
 
-Use Node.js 24 or later and npm.
+Use Node.js 24 and npm.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the localhost address printed by Vite. **Workspace** opens first. **Product brief** explains the decision and pilot criteria. **Architecture** shows the browser implementation and the proposed shared backend.
+Open the URL printed by Vite. To try the same interface with shared state, run **`npm run dev:api`** and open the local URL in two tabs. Compare a change in one, then submit the old draft in the other. The Node API returns the latest revision and declines the stale edit.
 
-Compared edits and accepted decisions survive a reload in the same tab. **Reset case** restores the selected example.
+The optional backend uses SQLite. It checks request keys and revisions, recomputes eligibility and writes both allocations in one transaction. The database lives at `~/.split-review/reviews.sqlite`. Each case has fixed order balances. There is no real ledger or multi-user authentication. [Reproduce a conflicting edit or retry](docs/demo.md#try-two-reviewers).
 
-Run `npm test` for the matching, acceptance and published phrase-result checks. Run `npm run build` to type-check and produce the static app in `dist/`. Serve that directory at a site root or under a subdirectory. The model and IBM Plex Sans font are bundled locally. [Model license](public/model/LICENSE.txt) · [Font license](public/fonts/OFL.txt)
+## Check the implementation
 
-[Product brief](docs/product-brief.md) · [Architecture](docs/architecture.md) · [Demo walkthrough and model details](docs/demo.md)
+```sh
+npm test
+npm run build
+npx playwright install chromium
+npm run test:browser
+```
 
-## Why Model2Vec?
+The tests cover disputed wording, one-cent differences, stale requests, retry safety, rollback, and browser flows at desktop and phone sizes. CI runs these checks before publishing `dist/` to GitHub Pages.
 
-The browser demo uses Potion 2M, a small Model2Vec embedding model, to match invoice phrases to ordered services. In our synthetic trial it recognized “data import” as migration. Bekko System One 17M, the local decision model we tested, returned “unclear” on that same phrase. Potion also had the smallest download at 2.29 MB.
-
-A pilot could use a hosted decision model such as Jev if it recognizes more vendor wording at an acceptable error rate and cost. Either way, application code checks the open balances in cents and the reviewer decides whether to accept.
-
-## Source layout
-
-| Directory | Contents |
+| Code | Responsibility |
 | --- | --- |
-| `app/` | Review workspace, decision logic, matcher and document views |
-| `docs/` | Product brief, architecture diagram and walkthrough |
-| `fixtures/` | Synthetic invoices and purchase order |
-| `tests/` | Matching, currency, balance and acceptance checks |
-| `public/model/` | Bundled model vocabulary, quantized weights and upstream license |
+| [Matcher](app/model.ts) | Score service phrases locally and explain uncertain matches |
+| [Policy](app/review.ts) and [commands](app/commands.ts) | Check distinct evidence, exact balances and permitted changes |
+| [Workspace](app/Workspace.tsx) | Compare edits, inspect evidence and handle conflicts |
+| [HTTP handler](server/api.ts) and [store](server/store.ts) | Validate commands, serialize writes and persist allocations |
+| [Tests](tests/) | Exercise the model, policy, HTTP API and rendered app |
+
+## Why a local embedding model?
+
+Model2Vec Potion 2M matched “Data import” to migration in a 2.29 MB download. Bekko System One 17M, a local decision model, returned “unclear” for that phrase. Potion identified only 7 of 22 in-scope phrases in the [synthetic comparison](docs/architecture.md#model-comparison). This demo favors holding uncertain wording for review. A hosted decision model such as Jev could be evaluated against held-out vendors for coverage, errors, latency and cost.
+
+[Model license](public/model/LICENSE.txt) · [Font license](public/fonts/OFL.txt)
