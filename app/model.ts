@@ -1,6 +1,6 @@
 export type Service = 'setup' | 'migration' | 'support';
 export type Judgment =
-  | { label: Service | 'unclear'; similarity: number; margin: number; reason?: string }
+  | { label: Service | 'unclear'; similarity: number; margin: number; example: string; runnerUp: Service; reason?: string }
   | { label: 'unclear'; reason: string };
 export type Classifier = (phrase: string) => Judgment;
 export const matchThreshold = { similarity: .84, margin: .16 };
@@ -62,11 +62,17 @@ export function createClassifier(tokens: string[], weights: ArrayBuffer, scaleBu
     return length ? sum.map(value => value / length) : null;
   }
   const catalog = (Object.keys(examples) as Service[]).map(label => ({
-    label, vectors: examples[label].map(encode).filter(v => v !== null),
+    label,
+    anchors: examples[label].flatMap(example => {
+      const vector = encode(example);
+      return vector ? [{ example, vector }] : [];
+    }),
     scopeWords: label === 'support' ? null : new Set([
       ...examples[label].join(' ').split(' '), ...qualifiers[label].split(' '), ...commonWords,
     ]),
   }));
+  if (catalog.some(group => !group.anchors.length)) throw new Error('Missing service examples.');
+
   return text => {
     const phrase = text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/[-\s]+/g, ' ');
     if (!/^[a-z]+(?: [a-z]+){0,5}$/.test(phrase)) return abstain('Use a short service description for matching.');
@@ -78,22 +84,29 @@ export function createClassifier(tokens: string[], weights: ArrayBuffer, scaleBu
     if (assistance.test(phrase) && implementation.test(phrase)) return abstain('This wording could describe assistance with the service.');
     const vector = encode(phrase);
     if (!vector) return abstain('The local model could not encode this phrase.');
-    const ranked = catalog.map(group => ({
-      group,
-      score: Math.min(1, Math.max(...group.vectors.map(v => v.reduce((s, n, i) => s + n * vector[i], 0)))),
-    })).sort((a, b) => b.score - a.score);
+    const ranked = catalog.map(group => {
+      const scores = group.anchors.map(anchor => ({
+        example: anchor.example,
+        score: Math.min(1, anchor.vector.reduce((sum, n, i) => sum + n * vector[i], 0)),
+      }));
+      const best = scores.reduce((a, b) => a.score >= b.score ? a : b);
+      return { group, ...best };
+    }).sort((a, b) => b.score - a.score);
     const similarity = ranked[0].score;
     const margin = similarity - ranked[1].score;
+    const evidence = { similarity, margin, example: ranked[0].example, runnerUp: ranked[1].group.label };
     if (!(similarity >= matchThreshold.similarity && margin >= matchThreshold.margin)) {
-      return { label: 'unclear', similarity, margin };
+      return { label: 'unclear', ...evidence, reason: similarity < matchThreshold.similarity
+        ? 'The closest example is below the similarity threshold.'
+        : 'The two closest services are too similar to distinguish.' };
     }
     const { label, scopeWords } = ranked[0].group;
     const unverified = scopeWords && phrase.split(' ').find(word => !scopeWords.has(word));
     if (unverified) {
-      return { label: 'unclear', similarity, margin,
+      return { label: 'unclear', ...evidence,
         reason: 'Confirm what “' + unverified + '” refers to before applying this charge to the order.' };
     }
-    return { label, similarity, margin };
+    return { label, ...evidence };
   };
 }
 
