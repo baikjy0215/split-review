@@ -2,21 +2,26 @@
 
 [Open the demo](https://baikjy0215.github.io/split-review/) · [Product brief](docs/product-brief.md) · [Architecture](docs/architecture.md) · [API walkthrough](docs/demo.md#try-two-reviewers)
 
-A supplier bills $2,000 for “Setup and Data import.” The purchase order covers $800 of account setup and $1,200 of migration. What if a previous invoice already used $300?
+A supplier bills $1,600 for setup and data migration. The purchase order has $2,000 open. Both services match, but how much belongs on each line?
 
-Split Review shows an accounts payable reviewer which phrases support each line, how much remains and whether the evidence determines a single split. The model matches wording. The application checks amounts in cents. A person accepts the split.
+Split Review connects the invoice wording to the order, then checks whether the evidence determines a single split. The model identifies services. A shared TypeScript policy checks each amount against the order in cents. A reviewer decides whether to accept.
 
-[![Review a bundled invoice with highlighted phrases, open balances and two proposed allocations.](docs/assets/workspace.png)](https://baikjy0215.github.io/split-review/)
+**[Try the partial invoice](https://baikjy0215.github.io/split-review/?invoice=INV-2087#workspace)**. Open the supplier breakdown, compare the amounts and accept the split. Select **View record** to see where the $1,600 went and why $400 remains open.
+
+[![A $1,600 charge splits into $700 for setup and $900 for migration, leaving $400 open.](docs/assets/workspace.png)](https://baikjy0215.github.io/split-review/?invoice=INV-2087#workspace)
 
 ## Try the decision
 
 | Example | What changes | What to try |
 | --- | --- | --- |
 | [Matching services](https://baikjy0215.github.io/split-review/?invoice=INV-2084#workspace) | Both services match and both lines are open. | Inspect the evidence, then accept $800 and $1,200. Both lines close. |
-| [Different service](https://baikjy0215.github.io/split-review/?invoice=INV-2085#workspace) | “Priority support” replaces migration at the same price. | Look for the unmatched line. Simulate a corrected invoice by changing the second phrase to “Data import.” |
-| [Used balance](https://baikjy0215.github.io/split-review/?invoice=INV-2086#workspace) | An earlier $300 bill leaves $900 for migration. | Change the invoice to $1,700 and compare. The split is now $800 and $900. Try $1,600 to see why a breakdown is needed. |
+| [Different service](https://baikjy0215.github.io/split-review/?invoice=INV-2085#workspace) | “Priority support” replaces migration at the same price. | Inspect the revised description beside the original. Compare the correction and verify both matches. |
+| [Used balance](https://baikjy0215.github.io/split-review/?invoice=INV-2086#workspace) | An earlier $300 bill leaves $900 for migration. | Review the supplier’s $1,700 correction. Acceptance applies $800 and $900. |
+| [Partial invoice](https://baikjy0215.github.io/split-review/?invoice=INV-2087#workspace) | The total alone permits multiple splits. | The breakdown lists migration first. The order lists setup first. Check that $700 goes to setup and $900 to migration. |
 
-The three cases are independent synthetic examples. The public demo runs entirely in the browser. Compared edits and accepted decisions last for the tab session when storage is available. **Reset case** restores the selected example. No account, API key or payment connection is needed.
+The four cases are independent synthetic examples. Compared documents carry a source reference. Editing a field manually removes the link. Each accepted split has a downloadable JSON record of its source, supporting phrases and before-and-after balances.
+
+The public demo runs entirely in the browser. Compared edits and accepted decisions last for the tab session when storage is available. **Reset case** restores the selected example. No account, API key or payment connection is needed.
 
 ## Run locally
 
@@ -40,13 +45,13 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-The tests cover disputed wording, one-cent differences, stale requests, retry safety, rollback, and browser flows at desktop and phone sizes. CI runs these checks before publishing `dist/` to GitHub Pages.
+The tests cover disputed wording, reversed service order, one-cent discrepancies, stale requests and rollback. A [two-tab test](tests/browser/shared.spec.ts) drops the response after a write, checks that the retry records the split once, then compares the downloaded record with the API result. CI runs these checks before publishing `dist/` to GitHub Pages.
 
 | Code | Responsibility |
 | --- | --- |
 | [Matcher](app/model.ts) | Score service phrases locally and explain uncertain matches |
-| [Policy](app/review.ts) and [commands](app/commands.ts) | Check distinct evidence, exact balances and permitted changes |
-| [Workspace](app/Workspace.tsx) | Compare edits, inspect evidence and handle conflicts |
+| [Policy](app/review.ts) and [commands](app/commands.ts) | Validate document references, phrase matches, allocations and balances |
+| [Workspace](app/Workspace.tsx) | Compare corrections, inspect evidence and export the decision record |
 | [HTTP handler](server/api.ts) and [store](server/store.ts) | Validate commands, serialize writes and persist allocations |
 | [Tests](tests/) | Exercise the model, policy, HTTP API and rendered app |
 

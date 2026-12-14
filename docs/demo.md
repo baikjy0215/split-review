@@ -5,15 +5,17 @@ Use Node.js 24 and npm. Install the locked dependencies with `npm ci`. Run `npm 
 ## Walkthrough
 
 1. Open **Matching services**. Compare the invoice phrases against the two order lines. Accept the split and check both open balances. Reload the tab to see the recorded decision.
-2. Open **Different service**. The invoice total is the same, but priority support has no matching order line. Use **Edit invoice** to change that phrase to “data import” and compare again.
-3. Open **Used balance**. A prior invoice used $300 for migration, leaving $900. The $2,000 invoice exceeds the combined open balances by $300. Edit the total to $1,700 and choose **Compare changes**. Accept the $800 setup and $900 migration split to close both lines.
-4. Open **Inspect matching evidence** to see the closest example, runner-up, cosine similarity and margin for scored phrases. Wording such as “data import tax” shows the reason the check stopped before scoring. Use **Reset case** to restore that example independently.
+2. Open **Different service**. The invoice total is the same, but priority support has no matching order line. Open **Review supplier correction** to see the service description the supplier revised. **Compare correction** reruns the checks.
+3. Open **Used balance**. A prior invoice used $300 for migration, leaving $900. The $2,000 invoice exceeds the combined open balances by $300. Compare the attached $1,700 correction. Accept the $800 setup and $900 migration split to close both lines.
+4. Open **Partial invoice**. Both services match, but the $1,600 total alone leaves several options. Select **Review supplier breakdown**, then **Compare breakdown**. Accept the $700 and $900 allocations. Check that $100 of setup and $300 of migration are still open.
+5. Select **View record** and **Download JSON**. The export contains the source document ID, billed phrases, order lines, cents applied and before-and-after balances. It stays on your device.
+6. Open **Inspect matching evidence** to see the closest example, runner-up, cosine similarity and margin for scored phrases. Wording such as “data import tax” shows the reason the check stopped before scoring. Use **Reset case** to restore that example independently.
 
 ![Used balance shows a $300 migration shortfall and a disabled acceptance button.](assets/used-balance.png)
 
 ## What actually runs
 
-React and TypeScript render three independent synthetic cases. In the static demo, the browser saves compared edits and accepted decisions in the tab’s session storage. If the browser blocks storage, the app keeps changes in memory while the page is open and explains the reload limit. An accepted case displays zero on both order lines because the decision rule requires the bill to consume both open balances in full. Vendor, currency and the two order lines are fixed. The demo assumes a shared service period.
+React and TypeScript render four independent synthetic cases. In the static demo, the browser saves compared edits and accepted decisions in the tab’s session storage. If the browser blocks storage, the app keeps changes in memory while the page is open and explains the reload limit. An exact match closes both order lines. The itemized example leaves unused balances open. Manual edits detach supplier evidence. Use **Reset case** to return to the original invoice and review its attachment. Vendor, currency and the two order lines are fixed. The demo assumes a shared service period.
 
 The browser downloads the bundled vocabulary, scales and quantized embeddings from the same origin. A greedy WordPiece tokenizer and normalized mean pooling produce a phrase vector. A candidate must clear both a cosine similarity threshold and a margin over the runner-up. For the two payable services, a final check holds phrases with words outside the reviewed vocabulary for that line. For example, “account setup guide” scores close to setup, but “guide” changes what the supplier may have delivered. The evidence panel shows the score and the word to check. These thresholds still need calibration on vendor data.
 
@@ -43,10 +45,12 @@ curl "$url" -H 'Content-Type: application/json' -H 'Idempotency-Key: accept-1' \
 
 Repeat the last request verbatim to retrieve the original result. Try the same revision with a new key to see a conflict. Use fresh keys and the current revision for new operations. A reset command takes the form `{"type":"reset"}`.
 
+To try the itemized path, read `GET /api/reviews/INV-2087`. Send `{"type":"apply-document","documentId":"INV-2087-A"}` as the command using the current revision. The API resolves the supplier amounts. Submit the next revision with `{"type":"accept"}` and a new key. The response includes `draft.record`, the same data offered by **Download JSON**.
+
 ## Checks
 
 - `npm test` runs the policy, matcher, phrase comparison and HTTP transaction tests using disposable databases.
 - `npm run build` type-checks the browser, local API and browser tests, then builds the static demo. `npm run preview` serves it locally.
-- After building, run `npx playwright install chromium` and `npm run test:browser` for the desktop and phone flows. CI runs these checks before publishing the static build.
+- After building, run `npx playwright install chromium` and `npm run test:browser` for desktop, phone and two-tab flows. The API browser test uses a separate in-memory database. CI runs these checks before publishing the static build.
 
 [Architecture and model comparison](architecture.md)

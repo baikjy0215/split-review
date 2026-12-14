@@ -6,9 +6,9 @@ A supplier sends one $2,000 charge for two services. Should accounts payable spl
 
 The buyer approved $800 for account setup and $1,200 for data migration. The supplier calls the second service “Data import.” A reviewer has to connect those words to the right line and check what remains after earlier bills.
 
-Split Review presents the billed phrase beside each proposed amount. A reviewer can inspect the evidence, compare a corrected invoice or accept a split. A hold says what is missing and who can resolve it.
+Split Review presents the billed phrase beside each proposed amount. A reviewer can inspect the evidence, compare a corrected invoice or accept a split. A hold explains what is missing. Attached supplier documents let the reviewer compare a correction or itemized amounts before acting.
 
-## Three invoices, one order
+## Four invoices, one order
 
 ### Matching services
 
@@ -24,11 +24,16 @@ A previous bill used $300 of the migration line, leaving $900. Setup still has $
 
 A corrected $1,700 invoice fits exactly. At $1,600, both $800 + $800 and $700 + $900 would fit. The reviewer needs a breakdown before deciding.
 
+### Partial invoice
+
+A separate $1,600 invoice arrives with both order lines still fully open. The supplier’s breakdown lists $900 for “Data import” and $700 for “Setup.” The order lists setup first. The reviewer checks the matching phrases, allocates $700 to setup and $900 to migration, and leaves **$100 and $300 open** for future billing.
+
 ## Acceptance criteria
 
 - Each service has its own supporting phrase. A duplicate, an unfamiliar qualifier or a weak match puts the bill on hold.
-- Both lines have positive open balances and together match the invoice to the cent.
-- Only an explicit acceptance closes the lines. The reviewer can reload a saved decision and reset the selected example independently.
+- Both lines have positive open balances. A full invoice uses those balances exactly. A partial invoice needs a linked breakdown whose amounts fit each matched line and sum to the invoice to the cent.
+- Comparing a document leaves the order untouched. Acceptance applies the two amounts and keeps any unused balance open.
+- The decision record shows the original or revised source, the supporting phrases and each balance change. A reviewer can reload a saved decision, export the record or reset the selected example.
 - In shared local reviews, a stale submission must show the latest revision. A retry must never record the same allocation twice.
 
 ## Scope
